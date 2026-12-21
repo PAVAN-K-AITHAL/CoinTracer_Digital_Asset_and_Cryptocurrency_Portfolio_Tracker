@@ -63,9 +63,11 @@ pool.on('connect', async (client) => {
   }
 });
 
+// pg removes the broken client from the pool on its own; the next query opens
+// a fresh connection. Do not exit: serverless Postgres (e.g. Neon) routinely
+// drops idle connections when its compute suspends.
 pool.on('error', (err) => {
-  console.error('Unexpected error on idle database client:', err);
-  process.exit(-1);
+  console.error('Idle database client error (client discarded):', err.message);
 });
 
 // Graceful shutdown handler

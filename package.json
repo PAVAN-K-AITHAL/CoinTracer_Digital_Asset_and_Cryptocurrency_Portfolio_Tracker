@@ -29,6 +29,7 @@
     "dev:market-data-service": "npm run dev -w market-data-service",
     "dev:exchange-connections-service": "npm run dev -w exchange-connections-service",
     "dev:alerts-service": "npm run dev -w alerts-service",
+    "start": "node all-in-one.js",
     "start:prod": "NODE_ENV=production node server.js",
     "start:docker": "docker compose up -d",
     "stop:docker": "docker compose down",

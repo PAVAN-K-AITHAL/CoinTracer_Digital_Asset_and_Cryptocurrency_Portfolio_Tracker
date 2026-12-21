@@ -46,13 +46,13 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 // ======================
-// Start Server
+// Background tasks (event subscriptions + alert worker)
 // ======================
-const PORT = process.env.PORT || 5002;
-const server = app.listen(PORT, () => {
-  logger.info('Alerts Service started', { port: PORT, url: `http://localhost:${PORT}` });
+const alertWorker = new AlertWorker({
+  intervalMs: parseInt(process.env.ALERT_CHECK_INTERVAL_MS || '60000') // Default: 1 minute
+});
 
-  // Subscribe to inter-service events
+function startBackgroundTasks () {
   eventBus.subscribe('user.deleted', async (data) => {
     const { userId } = data;
     logger.info('Received user.deleted event', { userId });
@@ -63,39 +63,38 @@ const server = app.listen(PORT, () => {
       logger.error('Failed to clean up alerts', { userId, error: err.message });
     }
   });
-});
 
-// ======================
-// Start Alert Worker
-// ======================
-const alertWorker = new AlertWorker({
-  intervalMs: parseInt(process.env.ALERT_CHECK_INTERVAL_MS || '60000') // Default: 1 minute
-});
+  if (process.env.ENABLE_ALERT_WORKER !== 'false') {
+    alertWorker.start();
+    logger.info('Alert worker started', { intervalMs: alertWorker.intervalMs });
+  }
+}
 
-// Start worker in production or when explicitly enabled
-if (process.env.ENABLE_ALERT_WORKER !== 'false') {
-  alertWorker.start();
-  logger.info('Alert worker started', { intervalMs: alertWorker.intervalMs });
+function stopBackgroundTasks () {
+  alertWorker.stop();
 }
 
 // ======================
-// Graceful Shutdown
+// Start Server (only when run directly; all-in-one.js mounts the app in-process)
 // ======================
-const shutdown = () => {
-  logger.info('Shutdown signal received, closing gracefully...');
-
-  // Stop alert worker
-  alertWorker.stop();
-
-  // Close server
-  server.close(() => {
-    logger.info('Server closed');
-    process.exit(0);
+if (require.main === module) {
+  const PORT = process.env.PORT || 5002;
+  const server = app.listen(PORT, () => {
+    logger.info('Alerts Service started', { port: PORT, url: `http://localhost:${PORT}` });
+    startBackgroundTasks();
   });
-};
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+  const shutdown = () => {
+    logger.info('Shutdown signal received, closing gracefully...');
+    stopBackgroundTasks();
+    server.close(() => {
+      logger.info('Server closed');
+      process.exit(0);
+    });
+  };
 
-// Export for testing
-module.exports = app;
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+module.exports = { app, startBackgroundTasks, stopBackgroundTasks };

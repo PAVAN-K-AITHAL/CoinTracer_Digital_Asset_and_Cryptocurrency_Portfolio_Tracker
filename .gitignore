@@ -75,4 +75,9 @@ out/
 
 # Deployment-specific
 logs/
-**/logs/
+**/logs/
+# Local tool output
+lint-errors.txt
+**/lint-errors.txt
+test-results.txt
+**/test-results.txt

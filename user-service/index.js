@@ -45,8 +45,12 @@ app.use(errorHandler);
 // ======================
 // Start Server
 // ======================
-const PORT = process.env.PORT || 3001;
+// Listen only when run directly; all-in-one.js mounts the app in-process.
+if (require.main === module) {
+  const PORT = process.env.PORT || 3001;
+  app.listen(PORT, () => {
+    logger.info('User Service started', { port: PORT, url: `http://localhost:${PORT}` });
+  });
+}
 
-app.listen(PORT, () => {
-  logger.info('User Service started', { port: PORT, url: `http://localhost:${PORT}` });
-});
+module.exports = { app };

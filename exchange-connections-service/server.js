@@ -56,29 +56,9 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 // ======================
-// Start Server
+// Background tasks (event subscriptions)
 // ======================
-const PORT = config.port || 5000;
-const server = app.listen(PORT, () => {
-  logger.info('Portfolio & Exchange Service started', {
-    port: PORT,
-    version: '3.0.0',
-    features: [
-      'Portfolio Management',
-      'Transaction Tracking',
-      'Spot Trading History',
-      'Conversion History',
-      'Wallet Address Display',
-      'P&L Calculations',
-      'Exchange Integration'
-    ]
-  });
-  logger.info('API endpoints available', {
-    api: `http://localhost:${PORT}/api/v1`,
-    health: `http://localhost:${PORT}/health`
-  });
-
-  // Subscribe to inter-service events
+function startBackgroundTasks() {
   eventBus.subscribe('user.deleted', async (data) => {
     const { userId } = data;
     logger.info('Received user.deleted event', { userId });
@@ -92,22 +72,34 @@ const server = app.listen(PORT, () => {
       logger.error('Failed to clean up user data', { userId, error: err.message });
     }
   });
-});
+}
 
 // ======================
-// Graceful Shutdown
+// Start Server (only when run directly; all-in-one.js mounts the app in-process)
 // ======================
-const shutdown = () => {
-  logger.info('Shutdown signal received, closing gracefully...');
-  server.close(() => {
-    pool.end(() => {
-      logger.info('Database connection closed');
-      process.exit(0);
+if (require.main === module) {
+  const PORT = config.port || 5000;
+  const server = app.listen(PORT, () => {
+    logger.info('Portfolio & Exchange Service started', { port: PORT, version: '3.0.0' });
+    logger.info('API endpoints available', {
+      api: `http://localhost:${PORT}/api/v1`,
+      health: `http://localhost:${PORT}/health`
     });
+    startBackgroundTasks();
   });
-};
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+  const shutdown = () => {
+    logger.info('Shutdown signal received, closing gracefully...');
+    server.close(() => {
+      pool.end(() => {
+        logger.info('Database connection closed');
+        process.exit(0);
+      });
+    });
+  };
 
-module.exports = app;
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+module.exports = { app, startBackgroundTasks };
