@@ -16,7 +16,10 @@ const { query } = require('../shared/database');
 const logger = createLogger('Personalization-Service');
 const app = express();
 
-const MARKET_DATA_SERVICE_URL = (process.env.MARKET_DATA_SERVICE_URL || 'http://localhost:5001').replace(/\/$/, '');
+// Accept MARKET_DATA_SERVICE_URL with or without a trailing /api/v1 (deploy configs set it with one)
+const MARKET_DATA_SERVICE_URL = (process.env.MARKET_DATA_SERVICE_URL || 'http://localhost:5001')
+  .replace(/\/$/, '')
+  .replace(/\/api\/v1$/, '');
 const MARKET_DATA_TIMEOUT_MS = Number(process.env.MARKET_DATA_TIMEOUT_MS || 8000);
 const DEFAULT_VS = (process.env.MARKET_DATA_DEFAULT_VS || 'USD').toUpperCase();
 const MAX_FAVORITES_PER_REQUEST = Number(process.env.MAX_FAVORITES_BATCH || 50);
