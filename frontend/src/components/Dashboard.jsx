@@ -480,16 +480,26 @@ export default function Dashboard() {
     if (!loading) loadGlobalSummary();
   }, [portfolios, connections, loading]);
 
-  // Share combined holdings with global search (and other components) via localStorage + event
+  // Share holdings with global search (and other components) via localStorage + event.
+  // Fall back to saved DB portfolio.holdings when live combinedHoldings is empty.
   useEffect(() => {
     try {
-      const assets = combinedHoldings
+      const sourceHoldings = combinedHoldings.length > 0
+        ? combinedHoldings
+        : (portfolio?.holdings || []);
+
+      const seen = new Set();
+      const assets = sourceHoldings
         .map(h => ({
-          symbol: (h.asset || '').toUpperCase(),
-          name: h.assetName || h.asset || '',
-          source: h.source || 'unknown'
+          symbol: String(h.asset || h.asset_symbol || h.symbol || h.asset_id || '').toUpperCase(),
+          name: h.assetName || h.name || h.asset || h.asset_symbol || h.symbol || '',
+          source: h.source || 'portfolio'
         }))
-        .filter(asset => asset.symbol);
+        .filter(asset => {
+          if (!asset.symbol || seen.has(asset.symbol)) return false;
+          seen.add(asset.symbol);
+          return true;
+        });
 
       const payload = {
         updatedAt: Date.now(),
@@ -501,7 +511,7 @@ export default function Dashboard() {
     } catch (err) {
       console.warn('Failed to sync dashboard assets for global search', err);
     }
-  }, [combinedHoldings]);
+  }, [combinedHoldings, portfolio]);
 
   // Calculate summary from combined holdings
   const summary = useMemo(() => {
@@ -807,9 +817,9 @@ export default function Dashboard() {
         <div style={{ fontWeight: 600, marginBottom: 8 }}>Your Portfolios</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {portfolios.map(p => (
-            <div key={p.id} className="chip" style={{ display: 'flex', alignItems: 'center', gap: 6, border: selectedId===p.id ? '2px solid var(--accent, #6aa3ff)' : '1px solid rgba(255,255,255,0.12)', padding: '6px 8px', borderRadius: 8 }}>
-              <button className="link" onClick={() => setSelectedId(p.id)} style={{ fontWeight: selectedId===p.id ? 700 : 500 }}>{p.name}</button>
-              <button className="link" title="Delete" onClick={() => deletePortfolio(p.id)}>Delete</button>
+            <div key={p.id} className="chip" style={{ display: 'flex', alignItems: 'center', gap: 6, background: selectedId===p.id ? 'rgba(99,102,241,0.16)' : 'rgba(255,255,255,0.03)', border: selectedId===p.id ? '1.5px solid var(--accent, #6aa3ff)' : '1px solid rgba(255,255,255,0.12)', padding: '4px 6px', borderRadius: 8 }}>
+              <button className="link" onClick={() => setSelectedId(p.id)} style={{ fontWeight: selectedId===p.id ? 700 : 500, color: selectedId===p.id ? '#e0e7ff' : '#cbd5e1' }}>{p.name}</button>
+              <button className="link" title="Delete" onClick={() => deletePortfolio(p.id)} style={{ color: '#fca5a5', fontSize: 13 }}>Delete</button>
             </div>
           ))}
           {portfolios.length === 0 && <div className="helper">No portfolios yet — create one to get started.</div>}
@@ -999,14 +1009,22 @@ export default function Dashboard() {
                   <tbody>
                     {(portfolio?.holdings || []).map((h, idx, arr) => {
                       const symbol = h.symbol || h.asset_symbol || h.asset_id || 'N/A';
-                      const currentPrice = h.currentPrice || h.current_price || 0;
-                      const currentValue = h.currentValue || (h.total_quantity * currentPrice) || 0;
+                      const currentPrice = Number(h.currentPrice || h.current_price || 0);
+                      const avgCost = Number(h.average_cost || h.averageCost || 0);
+                      const currentValue = Number(h.currentValue || h.current_value || (Number(h.total_quantity || 0) * currentPrice) || 0);
                       return (
                         <tr key={h.asset_id || h.symbol || idx} style={{ borderBottom: idx === arr.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.06)' }}>
-                          <td style={{ padding: '10px 6px' }}>{symbol}</td>
+                          <td style={{ padding: '10px 6px' }}>
+                            <span
+                              onClick={() => symbol !== 'N/A' && navigate(`/asset/${symbol}`)}
+                              style={{ cursor: symbol !== 'N/A' ? 'pointer' : 'default', fontWeight: 600 }}
+                            >
+                              {symbol}
+                            </span>
+                          </td>
                           <td style={{ textAlign: 'right', padding: '10px 6px', fontVariantNumeric: 'tabular-nums' }}>{formatNumber(h.total_quantity||0, { maximumFractionDigits: 8 })}</td>
-                          <td style={{ textAlign: 'right', padding: '10px 6px' }}>$ {formatNumber(h.average_cost||h.averageCost||0, { maximumFractionDigits: 2 })}</td>
-                          <td style={{ textAlign: 'right', padding: '10px 6px' }}>{currentPrice > 0 ? `$ ${formatNumber(currentValue, { maximumFractionDigits: 2 })}` : '—'}</td>
+                          <td style={{ textAlign: 'right', padding: '10px 6px', fontVariantNumeric: 'tabular-nums' }}>{avgCost > 0 ? `$ ${formatNumber(avgCost, { maximumFractionDigits: 4 })}` : <span className="helper" style={{ fontSize: 12 }}>—</span>}</td>
+                          <td style={{ textAlign: 'right', padding: '10px 6px', fontVariantNumeric: 'tabular-nums' }}>{currentValue > 0 ? `$ ${formatNumber(currentValue, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : '—'}</td>
                         </tr>
                       );
                     })}

@@ -195,10 +195,13 @@ body{
 }
 .link{
   color: #a5b4fc;
+  background: transparent;
+  border: none;
+  font: inherit;
   text-decoration:none;
   font-weight:500;
   cursor:pointer;
-  transition: color 0.2s ease;
+  transition: color 0.2s ease, background 0.2s ease;
   padding:8px 12px;
   border-radius:8px;
 }
