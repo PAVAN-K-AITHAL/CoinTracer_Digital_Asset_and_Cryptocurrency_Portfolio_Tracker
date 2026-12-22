@@ -16,7 +16,10 @@ const { query } = require('../shared/database');
 const logger = createLogger('Personalization-Service');
 const app = express();
 
-const MARKET_DATA_SERVICE_URL = (process.env.MARKET_DATA_SERVICE_URL || 'http://localhost:5001').replace(/\/$/, '');
+// Accept MARKET_DATA_SERVICE_URL with or without a trailing /api/v1 (deploy configs set it with one)
+const MARKET_DATA_SERVICE_URL = (process.env.MARKET_DATA_SERVICE_URL || 'http://localhost:5001')
+  .replace(/\/$/, '')
+  .replace(/\/api\/v1$/, '');
 const MARKET_DATA_TIMEOUT_MS = Number(process.env.MARKET_DATA_TIMEOUT_MS || 8000);
 const DEFAULT_VS = (process.env.MARKET_DATA_DEFAULT_VS || 'USD').toUpperCase();
 const MAX_FAVORITES_PER_REQUEST = Number(process.env.MAX_FAVORITES_BATCH || 50);
@@ -166,16 +169,18 @@ app.delete('/api/v1/favorites/:assetId', authMiddleware, async (req, res) => {
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Subscribe to inter-service events
-eventBus.subscribe('user.deleted', async (data) => {
-  const { userId } = data;
-  logger.info('Received user.deleted event', { userId });
-  try {
-    const result = await query('DELETE FROM favorites WHERE user_id = $1', [userId]);
-    logger.info('Cleaned up user favorites', { userId, deleted: result.rowCount });
-  } catch (err) {
-    logger.error('Failed to clean up favorites', { userId, error: err.message });
-  }
-});
+// Subscribe to inter-service events (called by index.js / all-in-one.js)
+function startBackgroundTasks() {
+  eventBus.subscribe('user.deleted', async (data) => {
+    const { userId } = data;
+    logger.info('Received user.deleted event', { userId });
+    try {
+      const result = await query('DELETE FROM favorites WHERE user_id = $1', [userId]);
+      logger.info('Cleaned up user favorites', { userId, deleted: result.rowCount });
+    } catch (err) {
+      logger.error('Failed to clean up favorites', { userId, error: err.message });
+    }
+  });
+}
 
-module.exports = { app, logger };
+module.exports = { app, logger, startBackgroundTasks };

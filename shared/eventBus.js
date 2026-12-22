@@ -18,8 +18,15 @@
  */
 
 const Redis = require('ioredis');
+const { EventEmitter } = require('events');
 
-const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
+// Without REDIS_URL the bus runs in-process: events reach subscribers in the
+// same Node process only. That is all the single-process deployment
+// (all-in-one.js) needs, and it avoids pointless retries against a Redis
+// server that does not exist.
+const REDIS_URL = process.env.REDIS_URL;
+const useLocalBus = !REDIS_URL;
+const localBus = new EventEmitter();
 const CHANNEL_PREFIX = 'cointracer:events:';
 
 let publisher = null;
@@ -119,6 +126,12 @@ const eventBus = {
    * @param {Object} data - Event payload
    */
   async publish(eventName, data) {
+    if (useLocalBus) {
+      const payload = { event: eventName, timestamp: new Date().toISOString(), ...data };
+      localBus.emit(eventName, JSON.parse(JSON.stringify(payload)));
+      return true;
+    }
+
     const connected = await ensureConnected();
     if (!connected) {
       console.warn(`[EventBus] Skipping publish for ${eventName} (Redis unavailable)`);
@@ -148,6 +161,17 @@ const eventBus = {
    * @param {Function} handler - Async function called with event data
    */
   async subscribe(eventName, handler) {
+    if (useLocalBus) {
+      localBus.on(eventName, async (payload) => {
+        try {
+          await handler(payload);
+        } catch (err) {
+          console.error(`[EventBus] Handler error for ${eventName}:`, err.message);
+        }
+      });
+      return;
+    }
+
     const connected = await ensureConnected();
     if (!connected) {
       console.warn(`[EventBus] Skipping subscribe for ${eventName} (Redis unavailable)`);
@@ -171,6 +195,7 @@ const eventBus = {
    * Gracefully close Redis connections
    */
   async shutdown() {
+    localBus.removeAllListeners();
     try {
       if (subscriber) {
         await subscriber.unsubscribe();
@@ -190,7 +215,7 @@ const eventBus = {
    * Check if Redis is available
    */
   isAvailable() {
-    return isConnected;
+    return useLocalBus || isConnected;
   },
 };
 

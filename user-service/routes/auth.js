@@ -19,7 +19,7 @@ router.get('/validate/:userId', async (req, res) => {
   try {
     const db = require('../db');
     const { rows } = await db.query(
-      'SELECT id, email, name FROM users WHERE id = $1',
+      'SELECT id, email, name FROM public.users WHERE id = $1',
       [req.params.userId]
     );
     if (rows.length === 0) {

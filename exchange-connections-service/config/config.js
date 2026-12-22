@@ -16,7 +16,7 @@ if (process.env.DATABASE_URL) {
     ssl: { rejectUnauthorized: false },
     max: parseInt(process.env.DB_POOL_MAX, 10) || 5,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 5000
   };
 } else {
   databaseConfig = {
@@ -27,7 +27,7 @@ if (process.env.DATABASE_URL) {
     password: dbPass,
     max: parseInt(process.env.DB_POOL_MAX, 10) || 20,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 2000,
+    connectionTimeoutMillis: 2000
   };
 
   if (process.env.DB_SSL === 'true') {

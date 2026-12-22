@@ -34,6 +34,10 @@ export default defineConfig({
         target: 'http://localhost:5000',
         changeOrigin: true,
       },
+      '/api/v1/manual-holdings': {
+        target: 'http://localhost:5000',
+        changeOrigin: true,
+      },
       // Optional: Personalization through proxy (otherwise uses absolute URL in api_devB)
       '/api/v1/favorites': {
         target: 'http://localhost:3004',

@@ -49,7 +49,12 @@ app.use(errorHandler);
 // ======================
 // Start Server
 // ======================
-const PORT = process.env.PORT || 5001;
-app.listen(PORT, () => {
-  logger.info('Market Data Service started', { port: PORT, url: `http://localhost:${PORT}` });
-});
+// Listen only when run directly; all-in-one.js mounts the app in-process.
+if (require.main === module) {
+  const PORT = process.env.PORT || 5001;
+  app.listen(PORT, () => {
+    logger.info('Market Data Service started', { port: PORT, url: `http://localhost:${PORT}` });
+  });
+}
+
+module.exports = { app };

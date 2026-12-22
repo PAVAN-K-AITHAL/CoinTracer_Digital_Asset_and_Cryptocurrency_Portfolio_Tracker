@@ -1,0 +1,21 @@
+# Pings the Render backend so the free instance does not sleep (it sleeps
+# after 15 minutes idle, and the first visit afterwards takes ~1 minute).
+#
+# GitHub may delay scheduled runs, and disables schedules in repos with no
+# activity for 60 days. For a guaranteed interval, add the same URL to a free
+# uptime monitor (e.g. cron-job.org or UptimeRobot) instead.
+
+name: Keep backend awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /health
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 120 https://cointracer-gateway.onrender.com/health

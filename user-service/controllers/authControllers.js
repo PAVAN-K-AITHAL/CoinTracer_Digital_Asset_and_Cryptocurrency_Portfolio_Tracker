@@ -240,7 +240,8 @@ exports.updateProfile = async (req, res) => {
 exports.deleteAccount = async (req, res) => {
   try {
     const userId = req.userId; // Set by auth middleware
-    const { password } = req.body;
+    // Express 5 leaves req.body undefined when no JSON body is sent
+    const { password } = req.body || {};
 
     if (!password) {
       return res.status(400).json({ message: 'Password confirmation is required.' });
@@ -261,7 +262,9 @@ exports.deleteAccount = async (req, res) => {
     }
 
     // Delete user from users table
-    await db.query('DELETE FROM users WHERE id = $1', [userId]);
+    // Must match the table every other auth query uses (public.users); an
+    // unqualified name resolves to users_svc.users via DB_SCHEMA in production.
+    await db.query('DELETE FROM public.users WHERE id = $1', [userId]);
 
     // Publish user.deleted event so other services clean up their data
     // (replaces old CASCADE foreign key behavior)
