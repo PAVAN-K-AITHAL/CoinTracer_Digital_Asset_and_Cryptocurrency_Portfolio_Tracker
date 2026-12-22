@@ -352,42 +352,44 @@ export function AlertsPage() {
       {/* Create Alert Modal */}
       {showCreateModal && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.7)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000
-          }}
+          className="alert-modal-overlay"
           onClick={() => setShowCreateModal(false)}
         >
           <div
-            className="devb-card"
-            style={{
-              background: '#1f2937',
-              padding: '24px',
-              minWidth: '400px',
-              maxWidth: '90vw',
-              maxHeight: '90vh',
-              overflow: 'auto'
-            }}
+            className="alert-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 style={{ marginTop: 0, marginBottom: '20px' }}>Create New Alert</h2>
+            <div className="alert-modal-header">
+              <div>
+                <h2>Create New Alert</h2>
+                <p className="alert-modal-subtitle">
+                  Get notified when an asset hits your price or percentage target.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="alert-modal-close"
+                aria-label="Close modal"
+                onClick={() => setShowCreateModal(false)}
+              >
+                ×
+              </button>
+            </div>
 
             <form onSubmit={handleCreateAlert}>
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>
-                  Select Asset from Portfolio {portfolioAssets.length > 0 && `(${portfolioAssets.length} available)`}
+              <div className="alert-modal-field">
+                <label className="alert-modal-label">
+                  Select Asset from Portfolio
+                  {portfolioAssets.length > 0 && (
+                    <span className="alert-modal-hint">({portfolioAssets.length} available)</span>
+                  )}
                 </label>
 
                 {loadingAssets ? (
-                  <div className="helper" style={{ padding: '8px' }}>Loading portfolio assets...</div>
+                  <div className="helper" style={{ padding: '10px 0' }}>Loading portfolio assets...</div>
                 ) : portfolioAssets.length > 0 ? (
                   <select
-                    className="filter-input"
+                    className="alert-modal-select"
                     value={formData.assetSymbol || ''}
                     onChange={(e) => {
                       const selectedAsset = portfolioAssets.find(a => a.symbol === e.target.value);
@@ -397,11 +399,17 @@ export function AlertsPage() {
                           assetSymbol: selectedAsset.symbol,
                           assetId: selectedAsset.assetId
                         });
+                      } else {
+                        setFormData({
+                          ...formData,
+                          assetSymbol: '',
+                          assetId: ''
+                        });
                       }
                     }}
                     required
                   >
-                    <option value="">-- Select an asset --</option>
+                    <option value="">— Select an asset —</option>
                     {portfolioAssets.map(asset => (
                       <option key={asset.symbol} value={asset.symbol}>
                         {asset.symbol} {asset.name !== asset.symbol ? `(${asset.name})` : ''}
@@ -409,89 +417,87 @@ export function AlertsPage() {
                     ))}
                   </select>
                 ) : (
-                  <div className="helper" style={{ padding: '8px', marginBottom: '8px' }}>
+                  <div className="helper" style={{ padding: '8px 0' }}>
                     No assets found in your portfolios. Add assets to your portfolio first, or enter manually below.
                   </div>
                 )}
               </div>
 
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>
-                  Asset ID (e.g., bitcoin, ethereum)
-                </label>
-                <input
-                  type="text"
-                  className="filter-input"
-                  value={formData.assetId}
-                  onChange={(e) => setFormData({ ...formData, assetId: e.target.value })}
-                  placeholder="bitcoin"
-                  required
-                />
+              <div className="alert-modal-row">
+                <div className="alert-modal-field">
+                  <label className="alert-modal-label">
+                    Asset ID <span className="alert-modal-hint">(e.g., bitcoin)</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="alert-modal-input"
+                    value={formData.assetId}
+                    onChange={(e) => setFormData({ ...formData, assetId: e.target.value })}
+                    placeholder="bitcoin"
+                    required
+                  />
+                </div>
+
+                <div className="alert-modal-field">
+                  <label className="alert-modal-label">
+                    Asset Symbol <span className="alert-modal-hint">(e.g., BTC)</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="alert-modal-input"
+                    value={formData.assetSymbol}
+                    onChange={(e) => setFormData({ ...formData, assetSymbol: e.target.value })}
+                    placeholder="BTC"
+                  />
+                </div>
               </div>
 
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: '600' }}>
-                  Asset Symbol (e.g., BTC, ETH)
-                </label>
-                <input
-                  type="text"
-                  className="filter-input"
-                  value={formData.assetSymbol}
-                  onChange={(e) => setFormData({ ...formData, assetSymbol: e.target.value })}
-                  placeholder="BTC"
-                />
-              </div>
+              <div className="alert-modal-row">
+                <div className="alert-modal-field">
+                  <label className="alert-modal-label">Alert Type</label>
+                  <select
+                    className="alert-modal-select"
+                    value={formData.type}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        type: e.target.value,
+                        condition: e.target.value === 'price_target' ? 'above' : 'increase'
+                      })
+                    }
+                  >
+                    <option value="price_target">Price Target</option>
+                    <option value="percentage_change">Percentage Change</option>
+                  </select>
+                </div>
 
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>
-                  Alert Type
-                </label>
-                <select
-                  className="filter-input"
-                  value={formData.type}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      type: e.target.value,
-                      condition: e.target.value === 'price_target' ? 'above' : 'increase'
-                    })
-                  }
-                >
-                  <option value="price_target">Price Target</option>
-                  <option value="percentage_change">Percentage Change</option>
-                </select>
-              </div>
-
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>
-                  Condition
-                </label>
-                <select
-                  className="filter-input"
-                  value={formData.condition}
-                  onChange={(e) => setFormData({ ...formData, condition: e.target.value })}
-                >
-                  {formData.type === 'price_target' ? (
-                    <>
-                      <option value="above">Above</option>
-                      <option value="below">Below</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="increase">Increase by</option>
-                      <option value="decrease">Decrease by</option>
-                    </>
-                  )}
-                </select>
+                <div className="alert-modal-field">
+                  <label className="alert-modal-label">Condition</label>
+                  <select
+                    className="alert-modal-select"
+                    value={formData.condition}
+                    onChange={(e) => setFormData({ ...formData, condition: e.target.value })}
+                  >
+                    {formData.type === 'price_target' ? (
+                      <>
+                        <option value="above">Above</option>
+                        <option value="below">Below</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="increase">Increase by</option>
+                        <option value="decrease">Decrease by</option>
+                      </>
+                    )}
+                  </select>
+                </div>
               </div>
 
               {formData.type === 'percentage_change' && (
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>
-                    Timeframe
-                  </label>
+                <div className="alert-modal-field">
+                  <label className="alert-modal-label">Timeframe</label>
                   <select
-                    className="filter-input"
+                    className="alert-modal-select"
                     value={formData.percentageTimeframe}
                     onChange={(e) => setFormData({ ...formData, percentageTimeframe: e.target.value })}
                   >
@@ -503,13 +509,13 @@ export function AlertsPage() {
                 </div>
               )}
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>
+              <div className="alert-modal-field" style={{ marginBottom: 0 }}>
+                <label className="alert-modal-label">
                   {formData.type === 'price_target' ? 'Target Price (USD)' : 'Percentage Threshold (%)'}
                 </label>
                 <input
                   type="number"
-                  className="filter-input"
+                  className="alert-modal-input"
                   value={formData.value}
                   onChange={(e) => setFormData({ ...formData, value: e.target.value })}
                   placeholder={formData.type === 'price_target' ? '50000' : '5'}
@@ -518,10 +524,10 @@ export function AlertsPage() {
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+              <div className="alert-modal-footer">
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="alert-modal-cancel"
                   onClick={() => {
                     setShowCreateModal(false);
                     setFormData({
@@ -536,7 +542,7 @@ export function AlertsPage() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn">
+                <button type="submit" className="alert-modal-submit">
                   Create Alert
                 </button>
               </div>
