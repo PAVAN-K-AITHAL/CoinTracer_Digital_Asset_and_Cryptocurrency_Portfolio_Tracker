@@ -350,6 +350,7 @@ export default function Dashboard() {
           loading: false,
           data,
           countData,
+          isSnapshot: false,
           error:
             data.length || countData.length
               ? ''
@@ -383,7 +384,9 @@ export default function Dashboard() {
     [balances, manualHoldings]
   );
 
-  // Calculate aggregated summary across ALL portfolios by fetching live data for each
+  // Calculate aggregated summary across ALL portfolios.
+  // Reuse already-loaded live balances for the selected portfolio to avoid
+  // duplicate concurrent /balances requests to the exchange API.
   useEffect(() => {
     const loadGlobalSummary = async () => {
       if (!portfolios || portfolios.length === 0) {
@@ -407,9 +410,11 @@ export default function Dashboard() {
             // Get connections for this portfolio
             const portfolioConnections = connections.filter(c => c.portfolio_id === p.id);
 
-            // Fetch live balances from all exchanges for this portfolio
+            // Reuse live balances for selectedId instead of hitting the exchange API twice
             let portfolioBalances = [];
-            if (portfolioConnections.length > 0) {
+            if (p.id === selectedId && Array.isArray(balances)) {
+              portfolioBalances = balances;
+            } else if (portfolioConnections.length > 0 && p.id !== selectedId) {
               const balanceResponses = await Promise.all(
                 portfolioConnections.map(async (conn) => {
                   try {
@@ -477,8 +482,45 @@ export default function Dashboard() {
       }
     };
 
-    if (!loading) loadGlobalSummary();
-  }, [portfolios, connections, loading]);
+    if (!loading && !balancesLoading) loadGlobalSummary();
+  }, [portfolios, connections, loading, selectedId, balances, balancesLoading]);
+
+  // Fall back to saved DB portfolio.holdings for Exchange Distribution &
+  // Assets per Exchange when live balances fail/return empty on a single-exchange portfolio.
+  const effectiveExchangeBreakdown = useMemo(() => {
+    if (exchangeBreakdown.data.length > 0 || exchangeBreakdown.countData.length > 0) {
+      return exchangeBreakdown;
+    }
+    if (exchangeBreakdown.loading) {
+      return exchangeBreakdown;
+    }
+    const relevantConnections = (connections || []).filter((c) => c.portfolio_id === selectedId);
+    const savedHoldings = (portfolio?.holdings || []).filter(
+      (h) => Number(h.total_quantity || h.quantity || 0) > 0
+    );
+    if (relevantConnections.length === 1 && savedHoldings.length > 0) {
+      const exchangeName = relevantConnections[0].exchange || relevantConnections[0].name || 'Exchange';
+      const totalVal = savedHoldings.reduce((sum, h) => {
+        const qty = Number(h.total_quantity || h.quantity || 0) || 0;
+        const price = Number(h.currentPrice || h.current_price || 0) || 0;
+        const val = Number(h.currentValue || h.current_value || (price > 0 ? qty * price : 0)) || 0;
+        return sum + val;
+      }, 0);
+      const uniqueAssets = new Set(
+        savedHoldings
+          .map((h) => String(h.asset_symbol || h.symbol || h.asset_id || '').toUpperCase())
+          .filter(Boolean)
+      );
+      return {
+        loading: false,
+        error: '',
+        isSnapshot: true,
+        data: totalVal > 0 ? [{ exchange: exchangeName, value: totalVal, pct: 100 }] : [],
+        countData: uniqueAssets.size > 0 ? [{ exchange: exchangeName, count: uniqueAssets.size }] : []
+      };
+    }
+    return exchangeBreakdown;
+  }, [exchangeBreakdown, connections, selectedId, portfolio]);
 
   // Share holdings with global search (and other components) via localStorage + event.
   // Fall back to saved DB portfolio.holdings when live combinedHoldings is empty.
@@ -865,16 +907,16 @@ export default function Dashboard() {
             <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <div style={{ fontWeight: 600 }}>Exchange Distribution</div>
-                {exchangeBreakdown.loading && <div className="helper" style={{ fontSize: 12 }}>Loading…</div>}
+                {effectiveExchangeBreakdown.loading && <div className="helper" style={{ fontSize: 12 }}>Loading…</div>}
               </div>
-              <ExchangeBreakdownChart breakdown={exchangeBreakdown} />
+              <ExchangeBreakdownChart breakdown={effectiveExchangeBreakdown} />
             </div>
             <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <div style={{ fontWeight: 600 }}>Assets per Exchange</div>
-                {exchangeBreakdown.loading && <div className="helper" style={{ fontSize: 12 }}>Loading…</div>}
+                {effectiveExchangeBreakdown.loading && <div className="helper" style={{ fontSize: 12 }}>Loading…</div>}
               </div>
-              <ExchangeAssetCountChart breakdown={exchangeBreakdown} />
+              <ExchangeAssetCountChart breakdown={effectiveExchangeBreakdown} />
             </div>
           </div>
 
@@ -1220,6 +1262,7 @@ function AllocationDonut({ balances, allocation, combinedHoldings }) {
   const RADIAN = Math.PI / 180;
   const renderLabel = (props) => {
     const { cx, cy, midAngle, outerRadius, percent, name, index } = props;
+    if (percent < 0.05) return null;
     const radius = outerRadius + 34; // closer labels to reduce clutter
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const yBase = cy + radius * Math.sin(-midAngle * RADIAN);
@@ -1236,7 +1279,8 @@ function AllocationDonut({ balances, allocation, combinedHoldings }) {
   };
 
   const renderLabelLine = (props) => {
-    const { cx, cy, midAngle, outerRadius, index } = props;
+    const { cx, cy, midAngle, outerRadius, percent, index } = props;
+    if (percent < 0.05) return null;
     const r1 = outerRadius + 8; // start just outside the arc
     const r2 = outerRadius + 24; // elbow point further out
     const x1 = cx + r1 * Math.cos(-midAngle * RADIAN);
@@ -1332,7 +1376,7 @@ function AllocationDonut({ balances, allocation, combinedHoldings }) {
 }
 
 function ExchangeBreakdownChart({ breakdown }) {
-  const { data = [], loading, error } = breakdown || {};
+  const { data = [], loading, error, isSnapshot } = breakdown || {};
   const COLORS = ['#38bdf8', '#a78bfa', '#f472b6', '#34d399', '#fbbf24', '#fb7185'];
   const chartData = data.map((item, index) => ({
     ...item,
@@ -1352,7 +1396,7 @@ function ExchangeBreakdownChart({ breakdown }) {
   }
 
   return (
-    <div style={{ width: '100%', height: 260 }}>
+    <div style={{ width: '100%', height: 280 }}>
       <ResponsiveContainer>
         <PieChart margin={{ top: 16, right: 28, bottom: 12, left: 28 }}>
           <Pie
@@ -1378,7 +1422,7 @@ function ExchangeBreakdownChart({ breakdown }) {
                       {chartData.length} Exch
                     </tspan>
                     <tspan x={cx} dy="1.3em" fontSize={12} fill="#94a3b8">
-                      Live Mix
+                      {isSnapshot ? 'Snapshot' : 'Live Mix'}
                     </tspan>
                   </text>
                 );
@@ -1395,14 +1439,16 @@ function ExchangeBreakdownChart({ breakdown }) {
         </PieChart>
       </ResponsiveContainer>
       <div className="helper" style={{ textAlign: 'center', marginTop: 4 }}>
-        Based on live balances across connected exchanges.
+        {isSnapshot
+          ? 'Based on saved portfolio snapshot (live balance unavailable).'
+          : 'Based on live balances across connected exchanges.'}
       </div>
     </div>
   );
 }
 
 function ExchangeAssetCountChart({ breakdown }) {
-  const { countData = [], loading, error } = breakdown || {};
+  const { countData = [], loading, error, isSnapshot } = breakdown || {};
 
   if (loading && !countData.length) {
     return <div className="helper">Loading asset counts…</div>;
@@ -1416,16 +1462,17 @@ function ExchangeAssetCountChart({ breakdown }) {
     );
   }
 
-  const chartHeight = Math.max(140, countData.length * 38);
+  const chartHeight = Math.max(120, countData.length * 42);
 
   return (
-    <div style={{ width: '100%', height: chartHeight, marginTop: 12 }}>
-      <ResponsiveContainer>
-        <BarChart
-          data={countData}
-          layout="vertical"
-          margin={{ top: 8, right: 16, left: 32, bottom: 8 }}
-        >
+    <div style={{ width: '100%', height: chartHeight + 28, marginTop: 12 }}>
+      <div style={{ width: '100%', height: chartHeight }}>
+        <ResponsiveContainer>
+          <BarChart
+            data={countData}
+            layout="vertical"
+            margin={{ top: 8, right: 36, left: 16, bottom: 8 }}
+          >
           <XAxis type="number" allowDecimals={false} hide />
           <YAxis
             dataKey="exchange"
@@ -1469,10 +1516,13 @@ function ExchangeAssetCountChart({ breakdown }) {
               <stop offset="100%" stopColor="#22d3ee" />
             </linearGradient>
           </defs>
-        </BarChart>
-      </ResponsiveContainer>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
       <div className="helper" style={{ textAlign: 'center', marginTop: 4 }}>
-        Counts deduplicated per exchange based on live balances.
+        {isSnapshot
+          ? 'Counts per exchange based on saved portfolio snapshot.'
+          : 'Counts deduplicated per exchange based on live balances.'}
       </div>
     </div>
   );

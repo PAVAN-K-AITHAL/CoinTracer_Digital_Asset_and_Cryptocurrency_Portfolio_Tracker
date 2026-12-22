@@ -346,15 +346,13 @@ class ExchangeController {
 
       console.log('[getBalances] Holdings map keys:', Object.keys(holdingsMap));
 
-      // Update holdings table with new balances and prices
-      for (const balance of balances) {
-        if (balance.total && balance.total > 0) {
-          const existing = await Holding.findByPortfolioAndAsset(
-            connection.portfolio_id,
-            balance.asset
-          );
-
+      // Update holdings table with new balances and prices in parallel, reusing
+      // holdingsMap instead of doing N extra findByPortfolioAndAsset round-trips.
+      const upsertPromises = balances
+        .filter(balance => balance.total && balance.total > 0)
+        .map(balance => {
           const assetSymbol = String(balance.asset || '').toUpperCase();
+          const existing = holdingsMap[assetSymbol];
           const priceData = currentPrices[assetSymbol] || null;
           // Extract just the price number from {price, change24h} object
           const currentPrice = priceData?.price || priceData || null;
@@ -370,7 +368,13 @@ class ExchangeController {
             lastUpdated: new Date()
           };
 
-          await Holding.upsert(holdingData);
+          return Holding.upsert(holdingData);
+        });
+
+      const upsertResults = await Promise.allSettled(upsertPromises);
+      for (const r of upsertResults) {
+        if (r.status === 'rejected') {
+          console.warn('[getBalances] Holding upsert skipped:', r.reason?.message);
         }
       }
 
