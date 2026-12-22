@@ -72,9 +72,10 @@ async function parseRSSFeed(url) {
 
       // Link
       let linkMatch =
-        itemXml.match(/<link>(.*?)<\/link>/i) ||
-        itemXml.match(/<link><!\[CDATA\[(.*?)\]\]><\/link>/i) ||
-        itemXml.match(/<guid[^>]*>(.*?)<\/guid>/i);
+        itemXml.match(/<link><!\[CDATA\[([\s\S]*?)\]\]><\/link>/i) ||
+        itemXml.match(/<link>([\s\S]*?)<\/link>/i) ||
+        itemXml.match(/<guid[^>]*><!\[CDATA\[([\s\S]*?)\]\]><\/guid>/i) ||
+        itemXml.match(/<guid[^>]*>([\s\S]*?)<\/guid>/i);
 
       if (!linkMatch) {
         const enclosureMatch =
@@ -101,7 +102,10 @@ async function parseRSSFeed(url) {
       if (!titleMatch || !linkMatch) continue;
 
       let title = (titleMatch[1] || '').trim();
-      let link = (linkMatch[1] || '').trim();
+      let link = (linkMatch[1] || '')
+        .trim()
+        .replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1')
+        .trim();
 
       link = link
         .replace(/&amp;/g, '&')

@@ -149,31 +149,34 @@ export function NewsPage() {
         )}
 
         {filteredArticles.map((article, index) => {
-          // Fix URL logic
-          let articleLink = '#';
+          // Normalize article URL
+          const rawLink = (article.link || '').trim();
+          let articleLink = '';
 
-          if (article.link?.startsWith('http://') || article.link?.startsWith('https://')) {
-            articleLink = article.link;
-          } else if (article.link?.startsWith('//')) {
-            articleLink = `https:${article.link}`;
-          } else if (article.link) {
-            articleLink = `https://${article.link}`;
+          if (rawLink.startsWith('http://') || rawLink.startsWith('https://')) {
+            articleLink = rawLink;
+          } else if (rawLink.startsWith('//')) {
+            articleLink = `https:${rawLink}`;
+          } else if (rawLink) {
+            articleLink = `https://${rawLink}`;
           }
 
-          const handleClick = (e) => {
-            e.preventDefault();
-            if (articleLink.startsWith('http')) {
-              window.open(articleLink, '_blank', 'noopener,noreferrer');
-            }
-          };
+          const hasValidLink = articleLink.startsWith('http://') || articleLink.startsWith('https://');
 
           return (
             <a
               key={article.id || article.link || index}
-              href={articleLink}
-              onClick={handleClick}
+              href={hasValidLink ? articleLink : undefined}
+              target={hasValidLink ? '_blank' : undefined}
+              rel={hasValidLink ? 'noopener noreferrer' : undefined}
               className="news-item devb-card"
-              style={{ display: 'block', padding: '1.5rem', marginBottom: '1rem', textDecoration: 'none' }}
+              style={{
+                display: 'block',
+                padding: '1.5rem',
+                marginBottom: '1rem',
+                textDecoration: 'none',
+                cursor: hasValidLink ? 'pointer' : 'default'
+              }}
             >
               <div style={{ display: 'flex', gap: '1rem' }}>
 

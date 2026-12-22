@@ -74,7 +74,7 @@ describe('News Service', () => {
         <rss><channel>
           <item>
             <title><![CDATA[Bitcoin & Ethereum News]]></title>
-            <link>https://example.com/news/1</link>
+            <link><![CDATA[https://example.com/news/cdata-1]]></link>
             <pubDate>Mon, 01 Jan 2024 12:00:00 GMT</pubDate>
             <description><![CDATA[<p>HTML inside CDATA</p>]]></description>
           </item>
@@ -84,6 +84,8 @@ describe('News Service', () => {
       const result = await newsService.fetchRSSNews(10);
 
       expect(Array.isArray(result)).toBe(true);
+      expect(result.length).toBeGreaterThan(0);
+      expect(result[0].link).toBe('https://example.com/news/cdata-1');
     });
 
     it('should handle RSS errors gracefully', async () => {
